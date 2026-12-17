@@ -1,0 +1,10 @@
+{
+  "name": "marrowtide-party-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tiny relay server for Marrowtide parties. Rooms of up to three captains.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}
