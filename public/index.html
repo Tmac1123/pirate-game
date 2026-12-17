@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marrowtide</title>
+<meta name="description" content="Marrowtide: a pirate sailing and sea battle game you play in the browser. Three seas, sea monsters, boarding, treasure and parties with friends.">
+<meta property="og:title" content="Marrowtide">
+<meta property="og:description" content="Sail, fight and plunder across three seas in your browser. Play alone or with up to two friends.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#14202e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%2314202e'/%3E%3Cpath d='M32 13c-9 0-15 6-15 14 0 5 2 8 5 10v6h20v-6c3-2 5-5 5-10 0-8-6-14-15-14z' fill='%23efe1b8'/%3E%3Ccircle cx='26' cy='29' r='4' fill='%2314202e'/%3E%3Ccircle cx='38' cy='29' r='4' fill='%2314202e'/%3E%3Cpath d='M27 43v5M32 43v5M37 43v5' stroke='%2314202e' stroke-width='2'/%3E%3Cpath d='M12 52l40-40M12 12l40 40' stroke='%23d9a648' stroke-width='3' opacity='.0'/%3E%3C/svg%3E">
+<meta name="claude:search" content="Marrowtide is a 3D pirate adventure for the browser, played with keyboard and mouse or trackpad. Sail a sloop, cutter, brigantine, galleon or man-of-war through three seas: survive twenty waves and the Leviathan in the Sunlit Reach, then the volcano sea of the Ashen Deep (a lava colossus and an ashen drake) and the storm-wracked Black Tide (skeleton fleets and the Hollow Admiral), watch the ending and unlock a new ship skin and the Hunter's Board. Board enemy ships, man the cannons yourself, swim ashore, open treasure chests, hire a crew, take jobs, hunt the Kraken, raid a haunted crypt and a barnacled fort, dress your captain at the tailor, find a secret hut, a duck and a peg leg, and play a party with up to three friends using a five-letter code. A sailing and sea battle game in the spirit of pirate adventure games.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Inter:wght@400;600;700&display=swap">
+<style>
+h3.sub{margin:14px 0 6px;font:700 15px Cinzel,Georgia,serif;color:var(--gold)}
+h3.sub small{font:500 12px Inter,sans-serif;color:#9fb3bf;margin-left:6px}
+.item.bounty{cursor:default}
+.item.bounty.paid{opacity:.55}
+#wardrobe.tailor{justify-content:flex-end;padding-right:3vw;background:rgba(3,14,22,.05)}
+#wardrobe.tailor .card{width:430px}
+#wardrobe.tailor #wardTabs button{padding:6px 9px;font-size:13px}
+/* Full-screen sea; brass-edged navy panels pinned to the edges, parchment chart. One game look. */
+:root{--panel:rgba(9,26,38,.8);--brass:#b99455;--ink:#f4ead2;--gold:#f2c566;--red:#d65445;--green:#5fbf7a;--deep:#0d3a52;color-scheme:dark}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--deep);color:var(--ink);font:13px/1.5 Inter,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
+[hidden]{display:none!important}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair;touch-action:none}
+.panel{position:fixed;background:var(--panel);border:1px solid var(--brass);border-radius:8px;padding:10px 14px;box-sizing:border-box;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+#hud .panel{pointer-events:none}
+h1,h2,h3{font-family:Cinzel,Georgia,serif;margin:0;line-height:1.15}
+#goal{left:16px;top:16px;width:264px}
+#goalTitle{font-size:19px}
+#compass{position:fixed;left:50%;top:10px;transform:translateX(-50%);width:360px;height:40px;background:linear-gradient(90deg,transparent,rgba(9,26,38,.75) 18%,rgba(9,26,38,.75) 82%,transparent);pointer-events:none}
+#boss{position:fixed;left:50%;top:60px;transform:translateX(-50%);width:340px;text-align:center;font:700 15px Cinzel,Georgia,serif;text-shadow:0 1px 4px #000}
+#map{right:16px;top:16px;width:168px;height:168px;padding:0;border-radius:50%;background:rgba(14,52,72,.88);border:3px solid var(--brass)}
+#purse{right:16px;top:192px;width:168px;text-align:center;font-weight:700;font-size:17px;color:var(--gold);padding:5px}
+#purse small{display:block;font-weight:400;font-size:11px;color:var(--ink)}
+#ship{left:16px;bottom:16px;width:236px}
+#cannons,#weapon{right:16px;bottom:16px;width:236px}
+.row{display:flex;justify-content:space-between;gap:10px;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:#22343f;border-radius:4px;margin:3px 0 7px;overflow:hidden}
+.bar i{display:block;height:100%;width:100%;background:var(--gold)}
+#hpFill{background:var(--green)}#hullFill,#bossFill{background:var(--red)}
+#weaponName{font:700 17px Cinzel,Georgia,serif}
+#toast{position:fixed;left:50%;top:21%;transform:translateX(-50%);font:700 22px Cinzel,Georgia,serif;text-shadow:0 2px 8px #000,0 0 3px #000;pointer-events:none;opacity:0;transition:opacity .25s;text-align:center;width:min(90vw,640px)}
+#cine{position:fixed;inset:0;pointer-events:auto;z-index:400;cursor:none}
+#cine .cb{position:absolute;left:0;right:0;height:0;background:#000;transition:height 1.4s}
+#cine .cb.t{top:0}#cine .cb.b{bottom:0}#cine.in .cb{height:11vh}
+#cineFlash{position:absolute;inset:0;background:#fff;opacity:0}
+#cineCap{position:absolute;left:0;right:0;bottom:15vh;text-align:center;text-shadow:0 3px 14px #000,0 0 4px #000}
+#cineCap h2{font-size:34px;color:var(--gold);opacity:0;margin:0 0 6px}#cineCap div{font-size:18px;font-weight:600;opacity:0}
+#cineTitle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;opacity:0;background:radial-gradient(rgba(0,0,0,.55),rgba(0,0,0,.2));text-shadow:0 4px 20px #000}
+#cineTitle h1{font-size:84px;letter-spacing:.2em;color:var(--gold);margin:0}#cineTitle div{font-size:20px;margin-top:10px}
+.endHead{font:700 15px Cinzel,Georgia,serif;color:var(--gold);margin-top:12px}.endNote{margin-top:12px;opacity:.8;font-size:13px}
+#banner{position:fixed;left:0;right:0;top:28%;text-align:center;pointer-events:none;opacity:0;transition:opacity .5s;text-shadow:0 3px 14px #000,0 0 4px #000}
+#banner h2{font-size:46px;color:var(--gold)}
+#banner div{font-size:16px;font-weight:600}
+#pvpBoard{position:fixed;top:64px;left:50%;transform:translateX(-50%);padding:6px 14px;background:rgba(8,22,32,.82);border:1px solid var(--brass);border-radius:8px;font-size:13px;min-width:150px;pointer-events:none}
+#pvpBoard .me{color:var(--gold);font-weight:700}
+select{width:100%;padding:8px;border-radius:6px;background:#0d2433;color:#f4ead2;border:1px solid var(--brass);font:inherit}
+#gunHud{position:fixed;inset:0;pointer-events:none}
+#gunHud i{position:absolute;left:50%;top:50%;width:46px;height:46px;margin:-23px;border:2px solid rgba(255,246,218,.85);border-radius:50%;box-shadow:0 0 4px #000}
+#gunHud i:after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px;background:#fff6da;border-radius:50%}
+#gunHud .gtxt{position:absolute;left:50%;bottom:74px;transform:translateX(-50%);padding:6px 12px;background:rgba(8,22,32,.8);border:1px solid var(--brass);border-radius:8px;font-size:13px}
+#gunHud .gbar{position:absolute;left:50%;top:calc(50% + 40px);width:90px;margin-left:-45px;height:6px;background:rgba(0,0,0,.55);border-radius:3px;overflow:hidden}
+#gunHud .gbar b{display:block;height:100%;background:#f1c75e}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-5px;border:2px solid #fff;border-radius:50%;box-shadow:0 0 3px #000;pointer-events:none}
+#prompt{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--brass);border-radius:20px;padding:6px 16px 6px 8px;font-weight:600;opacity:0;pointer-events:none;white-space:nowrap}
+kbd{display:inline-block;min-width:22px;padding:1px 6px;margin-right:6px;border-radius:10px;background:var(--gold);color:#2a1a08;font:700 12px/1.6 Inter,system-ui,sans-serif;text-align:center}
+#wheel{position:fixed;left:50%;top:50%;width:320px;height:320px;margin:-160px;border-radius:50%;background:radial-gradient(circle,rgba(9,26,38,.95) 30%,rgba(9,26,38,.75) 100%);border:2px solid var(--brass)}
+#wheel button{position:absolute;width:92px;height:54px;margin:-27px -46px;padding:4px;font-size:12px;line-height:1.25}
+#wheel button.on{background:var(--gold);color:#2a1a08}
+#wheelName{position:absolute;left:90px;right:90px;top:136px;height:48px;display:flex;align-items:center;justify-content:center;text-align:center;font:700 16px Cinzel,Georgia,serif}
+.screen{position:fixed;inset:0;display:flex;justify-content:center;padding:20px 16px;box-sizing:border-box;overflow:auto;background:rgba(3,14,22,.45)}
+#title{justify-content:flex-start;padding-left:max(16px,6vw);background:none}
+.card{background:rgba(9,26,38,.93);border:1px solid var(--brass);border-radius:12px;padding:24px 30px;width:340px;max-width:100%;height:max-content;box-sizing:border-box;margin:auto 0}
+.card.wide{width:720px}
+.card h1{font-size:40px;margin-bottom:6px}
+button{font:600 14px Inter,system-ui,sans-serif;color:var(--ink);background:transparent;border:1px solid var(--brass);border-radius:6px;padding:9px 16px;cursor:pointer;width:100%;margin-top:8px}
+button.main{background:var(--gold);color:#2a1a08;border-color:var(--gold);font:700 19px Cinzel,Georgia,serif;padding:11px}
+button:hover:not(:disabled){filter:brightness(1.2)}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button:disabled{opacity:.55;cursor:default}
+.cols{display:flex;flex-wrap:wrap;gap:18px;margin-top:12px}
+.cols>div{flex:1 1 280px;min-width:0}
+#shopTabs{display:flex;gap:6px;margin:8px 0 2px}#shopTabs button{width:auto;flex:0 0 auto;padding:4px 14px;margin-top:0;font-size:13px}
+.item.fresh{border-color:rgba(242,197,102,.6)}.item.fresh em{color:var(--gold)}
+.stats{display:flex;gap:10px;justify-content:center;margin:12px 0 6px}.stats div{flex:1;padding:8px 6px;background:rgba(242,197,102,.07);border:1px solid rgba(242,197,102,.25);border-radius:6px}.stats b{display:block;font:700 22px Cinzel,Georgia,serif;color:var(--gold)}.stats small{font-size:11px;letter-spacing:.08em;text-transform:uppercase;opacity:.75}
+.tip{margin:10px 0 14px;padding:10px 14px;border-left:3px solid var(--gold);background:rgba(0,0,0,.25);text-align:left;font-size:14px;line-height:1.45}.tip small{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);margin-bottom:2px}
+textarea{width:100%;box-sizing:border-box;margin:10px 0;padding:10px;border-radius:6px;border:1px solid rgba(242,197,102,.35);background:rgba(0,0,0,.35);color:inherit;font:14px Inter,system-ui,sans-serif;resize:vertical}
+#wardTabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 6px}#wardTabs button{padding:4px 12px}
+#wardBlurb{font-size:12px;opacity:.8;margin-bottom:2px}#wardList{max-height:44vh;overflow:auto;padding-right:4px}
+.item.sea.here{border-color:var(--gold)}
+.sw{display:flex;gap:3px;flex:none}.sw i{width:15px;height:26px;border-radius:3px;border:1px solid rgba(0,0,0,.45)}
+.item{display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;padding:5px 12px;margin-top:6px}
+.item small{display:block;font-weight:400;font-size:12px;opacity:.8}
+.item em{font-style:normal;color:var(--gold);white-space:nowrap}
+ul{list-style:none;padding:0;margin:8px 0 0}
+li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid rgba(185,148,85,.3);padding:3px 0}
+li b{text-align:right}
+#chartCanvas{display:block;width:min(100%,74vh);height:auto;margin:0 auto;border-radius:6px}
+#fx,#focusTint,#fade{position:fixed;inset:0;pointer-events:none;overflow:hidden}
+#focusTint{opacity:0;background:radial-gradient(ellipse at center,rgba(40,120,160,0) 34%,rgba(8,40,70,.62) 100%)}
+#fade{opacity:0;background:#04121c}
+.dmg{position:absolute;left:0;top:0;font:700 19px Cinzel,Georgia,serif;color:#fff;text-shadow:0 0 3px #000,0 2px 4px #000;white-space:nowrap}
+.dmg.kill{color:#ffb347;font-size:25px}
+.dmg.burn{color:#ff8a3c}
+#mark{position:fixed;left:0;top:0;width:0;height:0;pointer-events:none}
+#mark::before,#mark::after{content:"";position:absolute;left:-13px;top:-1.5px;width:26px;height:3px;background:linear-gradient(90deg,#fff 34%,transparent 34%,transparent 66%,#fff 66%);filter:drop-shadow(0 0 2px #000)}
+#mark::before{transform:rotate(45deg)}#mark::after{transform:rotate(-45deg)}
+#mark.kill::before,#mark.kill::after{background:linear-gradient(90deg,#ff7a3c 34%,transparent 34%,transparent 66%,#ff7a3c 66%)}
+#warn{position:fixed;left:50%;bottom:170px;transform:translateX(-50%);background:rgba(110,20,14,.9);border:1px solid #ffb4a0;border-radius:8px;padding:6px 16px;text-align:center;pointer-events:none;width:max-content;max-width:min(92vw,520px)}
+#warn b{display:block;font:700 17px Cinzel,Georgia,serif}
+#boardPrompt{position:fixed;left:50%;bottom:158px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--gold);border-radius:20px;padding:6px 16px 6px 8px;font-weight:600;white-space:nowrap;pointer-events:none}
+#lobbyBar{pointer-events:auto!important;position:fixed;left:50%;top:70px;transform:translateX(-50%);width:330px;padding:12px 16px;text-align:center}
+#lobbyBar .lbHead{display:flex;align-items:center;justify-content:center;gap:10px}
+#lobbyBar .lbHead span{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.8}
+#lobbyCode{font:700 30px Cinzel,Georgia,serif;letter-spacing:.2em;color:var(--gold);padding-left:.2em}
+#lobbyBar button{font-size:13px;padding:6px 10px;margin:0}
+#lobbyList{margin:8px 0;text-align:left}#lobbyList div{padding:4px 2px;border-bottom:1px solid rgba(185,148,85,.25)}
+#lobbyList .me{color:var(--gold);font-weight:700}#lobbyList .empty{opacity:.5;font-style:italic}
+#lobbyStatus,#lobbyWait{font-size:13px;margin:6px 0;color:var(--gold)}
+#lobbyBar .lbBtns{display:flex;gap:8px;justify-content:center}#lobbyBar .lbBtns .main{font:700 16px Cinzel,Georgia,serif;padding:7px 16px}
+.joinRow{display:flex;gap:8px;margin-top:8px}.joinRow input{flex:1;text-align:center;font:700 22px Cinzel,Georgia,serif;letter-spacing:.3em;text-transform:uppercase;padding:6px}.joinRow button{width:auto;padding:6px 18px;margin:0}
+.voteRow{display:flex;gap:14px}
+.voteBtn{flex:1;display:flex;flex-direction:column;gap:8px;text-align:left;padding:16px;margin:0;border:2px solid var(--brass)}
+.voteBtn b{font:700 22px Cinzel,Georgia,serif;color:var(--gold)}.voteBtn small{font-size:13px;opacity:.85;line-height:1.35}.voteBtn em{font-style:normal;font-weight:700}.voteBtn .voters{font-size:12px;opacity:.75;min-height:1.2em}
+.voteBtn.mine{border-color:var(--gold);background:rgba(240,200,100,.16)}
+#skipHold{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);padding:10px 18px;border-radius:12px;background:rgba(14,28,42,.82);border:1px solid var(--gold);color:#fff;font-weight:600;font-size:14px;text-align:center;z-index:5;min-width:230px}
+#skipHold .bar{margin-top:8px}
+#skipFill{background:var(--gold);width:0}
+#goalExtra{margin-top:4px;color:var(--gold);font-weight:600}
+#focusFill{background:#7fd4e8}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:10px}
+.opt input[type=range]{width:160px;accent-color:var(--gold)}
+.opt input[type=checkbox]{width:18px;height:18px;accent-color:var(--gold)}
+#jobNote{margin-top:10px;opacity:.85}
+@media (max-width:860px){#goal{display:none}#compass{width:220px}#map{width:110px;height:110px}#purse{top:134px;width:110px}#ship,#cannons,#weapon{width:calc(50% - 24px)}}
+
+/* refinements: quieter chrome, clearer type, less flat */
+:root{--panel:rgba(10,28,40,.86)}
+.panel,.card{background:linear-gradient(180deg,rgba(15,38,54,.92),rgba(8,22,32,.92));box-shadow:inset 0 1px 0 rgba(255,236,190,.13),inset 0 0 0 1px rgba(0,0,0,.35),0 6px 22px rgba(0,0,0,.42)}
+.card{border-radius:10px}
+.card h1{letter-spacing:.05em;text-shadow:0 2px 0 rgba(0,0,0,.45)}
+.card h1+div{opacity:.82;margin-bottom:6px}
+.card h2{letter-spacing:.04em}
+.card h1::after{content:"";display:block;height:1px;margin:12px 0 10px;background:linear-gradient(90deg,var(--brass),rgba(185,148,85,.1))}
+.card.wide h2{padding-bottom:6px;border-bottom:1px solid rgba(185,148,85,.35)}
+#title{background:linear-gradient(90deg,rgba(3,14,22,.5),rgba(3,14,22,0) 58%)}
+button{transition:background .12s,border-color .12s,filter .12s;background:rgba(255,255,255,.02)}
+button:hover:not(:disabled){filter:none;background:rgba(242,197,102,.12);border-color:var(--gold)}
+button.main:hover:not(:disabled){background:#f7d283;filter:none}
+.bar{height:9px;border-radius:5px;background:#16262f;box-shadow:inset 0 1px 2px rgba(0,0,0,.6)}
+.bar i{border-radius:5px;background:linear-gradient(#f6d27c,#d4a24a)}
+#hpFill{background:linear-gradient(#7fdc93,#47a862)}
+#hullFill,#bossFill{background:linear-gradient(#e46a5a,#b53a2e)}
+#focusFill{background:linear-gradient(#9fe3f2,#5fb4cc)}
+#ship .row b,#cannons .row b,#weapon .row b{font:600 11px Inter,system-ui,sans-serif;letter-spacing:.1em;text-transform:uppercase;opacity:.85}
+#goal{border-left:3px solid var(--brass)}
+#purse small{opacity:.8}
+#prompt,#boardPrompt{box-shadow:0 3px 12px rgba(0,0,0,.4)}
+.item{transition:border-color .12s,background .12s}
+.item:hover:not(:disabled){background:rgba(242,197,102,.1)}
+.item.sea{padding:12px 14px}
+.item.sea b{font:700 17px Cinzel,Georgia,serif}
+#wardTabs button{width:auto;flex:1 1 auto;padding:6px 12px;margin-top:0;font-size:13px}
+#wardTabs button.main{font:700 13px Inter,system-ui,sans-serif;letter-spacing:.03em}
+#wardGems::before{content:"";display:inline-block;width:10px;height:10px;margin-right:7px;transform:rotate(45deg);background:linear-gradient(135deg,#bff2ff,#4aa8c8);border:1px solid #1b4a5c}
+#gemText::before{content:"";display:inline-block;width:7px;height:7px;margin-right:5px;transform:rotate(45deg);background:#8fdcf0}
+.item>span:not(.sw){flex:1;min-width:0}
+.opt input[type=text]{width:170px;background:rgba(0,0,0,.3);border:1px solid var(--brass);border-radius:5px;color:var(--ink);padding:5px 8px;font:inherit}
+.member{padding:3px 0;border-bottom:1px solid rgba(185,148,85,.25)}.member[data-me]{color:var(--gold)}
+</style>
+
+</head>
+<body>
+<canvas id="view" aria-label="Game view: your pirate ship on the ocean"></canvas>
+
+<div id="focusTint"></div>
+
+<div id="hud" hidden>
+  <div class="panel" id="lobbyBar" hidden>
+    <div class="lbHead"><span>Party code</span><b id="lobbyCode"></b><button id="lobbyCopy" title="Copy the code">Copy</button></div>
+    <div id="lobbyList"></div>
+    <div id="lobbyStatus"></div>
+    <div class="lbBtns"><button class="main" id="lobbyStart">Start</button><button id="lobbyWard">Wardrobe</button><button id="lobbyLeave">Leave</button></div>
+    <div id="lobbyWait" hidden></div>
+  </div>
+  <div id="skipHold" hidden>Hold T to skip the tutorial<div class="bar"><i id="skipFill"></i></div></div>
+  <div class="panel" id="goal"><h2 id="goalTitle">Calm seas</h2><div id="goalText"></div><div id="goalExtra"></div></div>
+  <canvas id="compass" width="720" height="80" aria-label="Compass"></canvas>
+  <div id="boss" hidden><span id="bossName"></span><div class="bar"><i id="bossFill"></i></div></div>
+  <canvas class="panel" id="map" width="336" height="336" aria-label="Minimap"></canvas>
+  <div class="panel" id="purse"><span id="coins">0 coins</span><small id="gemText"></small><small>M opens the sea chart</small></div>
+  <div class="panel" id="ship">
+    <div class="row"><b>Health</b><span id="hpText">100</span></div><div class="bar"><i id="hpFill"></i></div>
+    <div class="row"><b>Hull</b><span id="hullText">100%</span></div><div class="bar"><i id="hullFill"></i></div>
+    <div class="row"><b>Focus</b><span>Hold C</span></div><div class="bar"><i id="focusFill"></i></div>
+    <div class="row"><span id="sailText"></span><b id="speedText"></b></div>
+  </div>
+  <div class="panel" id="cannons">
+    <div class="row"><b>Q · Left cannons</b><span id="qText"></span></div><div class="bar"><i id="qFill"></i></div>
+    <div class="row"><b>E · Right cannons</b><span id="eText"></span></div><div class="bar"><i id="eFill"></i></div>
+    <div class="row"><span id="musketText"></span><span>Click a sailor</span></div>
+    <div class="row"><b id="ammoType"></b><span>X to change</span></div>
+  </div>
+  <div class="panel" id="weapon" hidden>
+    <div class="row"><span id="weaponName"></span><b id="ammoText"></b></div>
+    <div id="weaponHint"></div>
+    <div class="bar"><i id="readyFill"></i></div>
+    <div class="row"><span>Hold Tab for weapons</span></div>
+  </div>
+  <div id="cross" hidden></div>
+  <div id="pvpBoard" hidden></div>
+  <div id="gunHud" hidden><i></i><div class="gtxt">Mouse aims · Click fires · F or Space steps away</div><div class="gbar"><b id="gunFill"></b></div></div>
+  <div id="prompt"><kbd>F</kbd><span id="promptText"></span></div>
+  <div id="boardPrompt" hidden><kbd>B</kbd>Swing aboard the crippled ship</div>
+  <div id="warn" role="alert" hidden><b id="warnTitle"></b><span id="warnSub"></span></div>
+  <div style="position:fixed;left:16px;bottom:0;font-size:10px;opacity:.7" id="fpsText"></div>
+</div>
+<div id="fx" aria-hidden="true"></div>
+<div id="mark" hidden></div>
+<div id="fade"></div>
+<div id="toast" role="status"></div>
+<div id="banner"><h2></h2><div></div></div>
+<div id="cine" hidden><i class="cb t"></i><i class="cb b"></i><div id="cineFlash"></div><div id="cineCap"><h2 id="cineText"></h2><div id="cineSub"></div></div><div id="cineTitle"><h1>MARROWTIDE</h1><div>The sea is yours, Captain.</div></div></div>
+
+<div id="wheel" hidden>
+  <div id="wheelName"></div>
+  <button style="left:160px;top:42px">1<br>Cutlass</button>
+  <button style="left:262px;top:101px">2<br>Pistol</button>
+  <button style="left:262px;top:219px">3<br>Musket</button>
+  <button style="left:160px;top:278px">4<br>Shovel</button>
+  <button style="left:58px;top:219px">5<br>Planks</button>
+  <button style="left:58px;top:101px">6<br>Spyglass</button>
+</div>
+
+<div class="screen" id="title">
+  <div class="card">
+    <h1>Marrowtide</h1>
+    <div>Sail, fight and plunder across three seas</div>
+    <button class="main" id="continue" hidden>Continue</button>
+    <button class="main" id="new">New game</button>
+    <button data-ward>Wardrobe</button>
+    <button data-party>Party</button>
+    <button data-how>How to play</button>
+    <button data-feedback>Send feedback</button>
+    <button data-settings>Settings</button>
+  </div>
+</div>
+
+<div class="screen" id="pause" hidden>
+  <div class="card">
+    <h1>Paused</h1>
+    <button class="main" id="resume">Resume</button>
+    <button data-charter>Charter map</button>
+    <button data-ward>Wardrobe</button>
+    <button data-party>Party</button>
+    <button data-how>How to play</button>
+    <button data-replay>Replay the lessons</button>
+    <button data-feedback>Send feedback</button>
+    <button data-settings>Settings</button>
+    <button id="quit">Main menu</button>
+  </div>
+</div>
+
+<div class="screen" id="how" hidden>
+  <div class="card wide">
+    <h2>How to play</h2>
+    <div class="cols">
+      <div><h3>At the wheel</h3>
+        <ul>
+          <li><span>Raise or lower sails</span><b>W / S</b></li>
+          <li><span>Steer</span><b>A / D</b></li>
+          <li><span>Fire left or right cannons</span><b>Q / E</b></li>
+          <li><span>Change shot</span><b>X</b></li>
+          <li><span>Shoot an enemy sailor</span><b>Click him</b></li>
+          <li><span>Board a crippled ship</span><b>B</b></li>
+          <li><span>Start the next wave</span><b>G</b></li>
+          <li><span>Leave the wheel</span><b>F</b></li>
+          <li><span>Look around, zoom</span><b>Drag, scroll</b></li>
+        </ul>
+      </div>
+      <div><h3>On foot</h3>
+        <ul>
+          <li><span>Walk, run</span><b>WASD, Shift</b></li>
+          <li><span>Jump, or jump overboard</span><b>Space</b></li>
+          <li><span>Use, open, talk, climb</span><b>F</b></li>
+          <li><span>Look around</span><b>Mouse or drag</b></li>
+          <li><span>Attack</span><b>Click</b></li>
+          <li><span>Aim musket or spyglass</span><b>Right-click or V</b></li>
+          <li><span>Focus (slow time)</span><b>Hold C or middle button</b></li>
+          <li><span>Weapon wheel</span><b>Hold Tab, or 1-6</b></li>
+          <li><span>Man a deck cannon</span><b>F</b></li>
+          <li><span>Aim and fire it</span><b>Mouse, click</b></li>
+          <li><span>Leave the cannon</span><b>Space or F</b></li>
+          <li><span>Chart, pause</span><b>M, Esc</b></li>
+        </ul>
+      </div>
+    </div>
+    <p>Beat twenty waves, ending with the Leviathan. Islands restock after every fifth wave. In a fight you have eight planks a wave. Sink ships for coins. Cripple a ship and board her for double. Swim to islands for chests, and dig where you see a red X. You always steer your own ship. In Port Haven, the Salty Gull hires crew and posts jobs, and the shipwright sells bigger ships. Crew, ships and fittings unlock as you clear waves: a carpenter after wave 4, a brigantine after wave 5, a gunner after wave 8, and so on. While you are ashore, the bell on the dock calls your ship home. Every wave you clear pays gems, which buy looks in the Wardrobe (also in the sea chest at the old bosun’s house): hulls, sails, cutlasses, firearms, outfits and, for a great many gems, a whole ghost-ship set. Beat the Leviathan and the charter map opens the Ashen Deep, a sea of volcanoes; beat that and the storm-bound Black Tide waits beyond. In Party, up to three captains share a sea: crew one ship together or fight a free-for-all.</p>
+    <button class="main" id="howBack">Back</button>
+  </div>
+</div>
+
+<div class="screen" id="party" hidden>
+  <div class="card">
+    <h2>Party</h2>
+    <p style="margin:6px 0 10px;opacity:.85">Up to three captains. Make a party and share its code, or join a friend's.</p>
+    <button class="main" id="partyMake">Create a party</button>
+    <button id="partyJoinOpen">Join a party</button>
+    <div id="partyJoinRow" hidden class="joinRow"><input type="text" id="partyCode" maxlength="5" placeholder="CODE" spellcheck="false" autocomplete="off"><button class="main" id="partyJoin">Join</button></div>
+    <div id="partyStatus" style="margin-top:8px;color:var(--gold);min-height:1.2em"></div>
+    <details id="partySetup" style="margin-top:6px"><summary>Name and server</summary>
+      <label class="opt">Your name<input type="text" id="partyName" maxlength="16" placeholder="Captain"></label>
+      <label class="opt">Server<input type="text" id="partyUrl" placeholder="wss://your-server" spellcheck="false"></label>
+    </details>
+    <button id="partyDone" style="margin-top:10px">Back</button>
+  </div>
+</div>
+
+<div class="screen" id="vote" hidden>
+  <div class="card wide">
+    <h2>Choose the voyage</h2>
+    <p style="margin:6px 0 12px;opacity:.85">Everyone votes. The most votes wins.</p>
+    <div class="voteRow">
+      <button class="voteBtn" data-vote="crew"><b>Team waves</b><small>All of you on one ship, the Corsair’s Pride. Ten waves of enemy ships. Steer, man the cannons and call the waves together.</small><em><i>0</i> votes</em><span class="voters"></span></button>
+      <button class="voteBtn" data-vote="duel"><b>Free-for-all</b><small>A Corsair’s Pride each. Sink one another. First captain to sink five ships wins.</small><em><i>0</i> votes</em><span class="voters"></span></button>
+    </div>
+    <div id="voteTimer" style="margin-top:12px;color:var(--gold)"></div>
+  </div>
+</div>
+
+<div class="screen" id="charter" hidden>
+  <div class="card wide">
+    <h2>Charter map</h2>
+    <p style="margin:6px 0 2px">Finish a sea and the next opens. Your ship, fittings, crew, coins and wardrobe sail with you. Each sea remembers its own wave, and treasure on the islands is restocked on arrival.</p>
+    <div id="charterList"></div>
+    <button class="main" id="charterDone">Back</button>
+  </div>
+</div>
+
+<div class="screen" id="wardrobe" hidden>
+  <div class="card wide">
+    <div class="row"><h2>Wardrobe</h2><b id="wardGems" style="color:var(--gold);font-size:17px"></b></div>
+    <div id="wardTabs"></div>
+    <div id="wardBlurb"></div>
+    <div id="wardList"></div>
+    <button class="main" id="wardDone">Done</button>
+  </div>
+</div>
+
+<div class="screen" id="settings" hidden>
+  <div class="card">
+    <h2 id="setHead">Settings</h2>
+    <label class="opt">Mouse sensitivity<input type="range" id="optSens" min="0.3" max="2.5" step="0.05"></label>
+    <label class="opt">Sound effects<input type="range" id="optSfx" min="0" max="1.5" step="0.05"></label>
+    <label class="opt">Music<input type="range" id="optMusic" min="0" max="2" step="0.05"></label>
+    <label class="opt">Slow motion when a ship sinks<input type="checkbox" id="optSlow"></label>
+    <button data-set="detail"></button>
+    <div id="devSaves" hidden>
+    <button data-set="preset" data-p="ashen">Load test save: The Ashen Deep</button>
+    <button data-set="preset" data-p="tide">Load test save: The Black Tide</button>
+    <button data-set="preset" data-p="mid">Load test save: Wave 9, Sunlit Reach</button>
+    </div>
+    <button data-set="quality"></button>
+    <button class="main" id="setDone">Done</button>
+  </div>
+</div>
+
+<div class="screen" id="shop" hidden>
+  <div class="card wide">
+    <h2 id="shopTitle">Port Haven</h2>
+    <div>You have <b style="color:var(--gold)" id="shopCoins">0</b> coins</div>
+    <div class="tabs" id="shopTabs"></div>
+    <div class="cols">
+      <div><h3 id="shopH1"></h3><div id="shopCrew"></div></div>
+      <div id="shopColB"><h3 id="shopH2"></h3><div id="shopUp"></div></div>
+    </div>
+    <button class="main" id="shopLeave">Leave</button>
+  </div>
+</div>
+
+<div class="screen" id="hunt" hidden>
+  <div class="card wide">
+    <h2>The Hunter’s Board</h2>
+    <p class="sub">Contracts for captains who have beaten all three seas. Harder ships, bigger prizes.</p>
+    <div id="huntList"></div>
+    <button class="main" id="huntLeave">Step back</button>
+  </div>
+</div>
+<div class="screen" id="jobs" hidden>
+  <div class="card wide">
+    <h2>Job board</h2>
+    <div id="jobNote"></div>
+    <div id="jobList"></div>
+    <button class="main" id="jobsLeave">Step back</button>
+  </div>
+</div>
+
+<div class="screen" id="chart" hidden>
+  <div class="card wide">
+    <canvas id="chartCanvas" width="800" height="800" aria-label="Sea chart of the islands"></canvas>
+    <button id="chartClose">Close chart (M)</button>
+  </div>
+</div>
+
+<div class="screen" id="win" hidden>
+  <div class="card">
+    <h1 id="winTitle">The sea is yours</h1>
+    <p id="winText"></p>
+    <button class="main" id="winNew" hidden>Start a new story</button>
+    <button class="main" data-charter>Open the charter map</button>
+    <button id="winStay">Keep sailing</button>
+    <button id="winMenu">Main menu</button>
+  </div>
+</div>
+
+<div class="screen" id="over" hidden>
+  <div class="card">
+    <h1>Your ship went down</h1>
+    <p id="overText"></p>
+    <div class="stats" id="overStats"></div>
+    <div class="tip"><small>Tip</small><span id="overTip"></span></div>
+    <button class="main" id="recover">Repair at port</button>
+    <div>Keeps your crew and upgrades. Costs 15% of your coins.</div>
+    <button id="overNew">Start over</button>
+  </div>
+</div>
+
+<div class="screen" id="feedback" hidden>
+  <div class="card">
+    <h2>Send feedback</h2>
+    <div>What happened, what was confusing, what was fun? Your game details are added for you.</div>
+    <textarea id="fbText" rows="6" maxlength="1200" placeholder="Type here"></textarea>
+    <button class="main" id="fbSend">Copy my report</button>
+    <div id="fbState" class="sub"></div>
+    <button id="fbBack">Back</button>
+  </div>
+</div>
+
+<div class="screen" id="duckname" hidden>
+  <div class="card">
+    <h2>Name your duck</h2>
+    <div>Every duck on a pirate ship needs one.</div>
+    <input id="dnInput" maxlength="14" placeholder="Duck" autocomplete="off" style="width:100%;box-sizing:border-box;margin:12px 0;padding:10px;border-radius:6px;border:1px solid rgba(242,197,102,.35);background:rgba(0,0,0,.35);color:inherit;font:16px Inter,system-ui,sans-serif">
+    <button class="main" id="dnDone">Done</button>
+  </div>
+</div>
+
+<div class="screen" id="fail" hidden><div class="card"><h2>The game could not start</h2><p>Your browser did not load the 3D graphics. Refresh the page, or try the latest Chrome or Safari on a computer.</p></div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="base.js"></script>
+<script src="world.js"></script>
+<script src="audio.js"></script>
+<script src="ships.js"></script>
+<script src="village.js"></script>
+<script src="foot.js"></script>
+<script src="game.js"></script>
+<script src="feel.js"></script>
+<script src="adventure.js"></script>
+<script src="kraken.js"></script>
+<script src="leviathan.js"></script>
+<script src="crew.js"></script>
+<script src="cannon.js"></script>
+<script src="dungeon.js"></script>
+<script src="duck.js"></script>
+<script src="fort.js"></script>
+<script src="isles.js"></script>
+<script src="tailor.js"></script>
+<script src="egg.js"></script>
+<script src="style.js"></script>
+<script src="charter.js"></script>
+<script src="extras.js"></script>
+<script src="net.js"></script>
+<script src="party.js"></script>
+<script src="tutorial.js"></script>
+<script src="lobby.js"></script>
+<script src="detail.js"></script>
+<script src="realism.js"></script>
+<script src="life.js"></script>
+<script src="ember.js"></script>
+<script src="peg.js"></script>
+<script src="tide.js"></script>
+<script src="bosses.js"></script>
+<script src="ending.js"></script>
+<script src="hunt.js"></script>
+<script src="boot.js"></script>
+
+</body>
+</html>
