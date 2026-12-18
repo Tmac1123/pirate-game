@@ -5,7 +5,7 @@
  *  DUEL  : free-for-all, one ship each. Every game checks hits against its own ship and tells the shooter.
  */
 const PLAN_COOP=[[R,R],[U,R],[U,U],[CO,R],[W,R],[CO,U,R],[W,U],[W,CO,U],[DR,U],[D,W,U]];
-const COOP_FINAL=10,PVP_DMG=12,PVP_TARGET=5;
+const COOP_FINAL=10,PVP_DMG=20,PVP_TARGET=5;
 const CREW={has:0,x:0,z:0,h:0,sp:0,sail:0,hm:0,puppets:new Map(),avatars:new Map(),sendT:0,inT:0,lastSnap:0};
 const PVP={score:{},names:{},dead:0,inv:0,lastBy:0,over:false,sendT:0};
 const r1=v=>Math.round(v*10)/10;
@@ -45,7 +45,7 @@ const seatTaken=()=>PARTY.on&&PARTY.coop&&(PARTY.role==='host'?!!REMOTE.helm:!!(
 /* called by gameOver(); true means the party handled it */
 function partyOver(){
  if(!PARTY.on)return false;
- if(PARTY.pvp)return true;
+ if(PARTY.pvp){if(PVP.dead<=0&&!PVP.over)pvpSunk();return true;}
  if(PARTY.role==='host'){netSend({t:'over',win:0});}
  overScreen('broadside');$('overText')&&0;sfx.horn();setMode('over');
  return true;
@@ -88,7 +88,7 @@ function sendAvatar(dt){
 /* ---------- host: what everyone else needs to see ---------- */
 let enemyIds=1;
 function hostSnapshot(dt){
- CREW.sendT2=(CREW.sendT2||0)-dt;if(CREW.sendT2>0)return;CREW.sendT2=.1;
+ CREW.sendT2=(CREW.sendT2||0)-dt;if(CREW.sendT2>0)return;CREW.sendT2=.07;
  const en=[];for(const e of enemies){if(!e.nid)e.nid=enemyIds++;en.push([e.nid,e.type,r1(e.x),r1(e.z),+e.heading.toFixed(2),Math.round(e.hp),Math.round(e.max),+e.sink.toFixed(1),e.captured?1:0]);}
  const hm=pc.mode==='helm'?-1:REMOTE.helm||0;
  netSend({t:'w',x:r1(state.x),z:r1(state.z),h:+state.heading.toFixed(3),sp:+state.speed.toFixed(2),sl:state.sail,hu:Math.round(state.hull),mh:maxHull(),wv:state.wave,wa:waveActive?1:0,co:state.coins,wd:+wind.a.toFixed(2),hm,en,sk:state.sunk,tm:+time.toFixed(1)});
@@ -135,6 +135,8 @@ function crewSnapshot(m){
   const [id,type,x,z,hd,hp,mx,sink,cap]=a;seen.add(id);
   let e=CREW.puppets.get(id);
   if(!e){if(!TYPES[type])continue;e=spawnEnemy(type,num(x),num(z),num(hd));e.puppet=true;e.nid=id;e.idle=false;CREW.puppets.set(id,e);}
+  const now=performance.now()/1000;if(e.lt&&now-e.lt>.03){e.vx=clamp((num(x)-e.tx0)/(now-e.lt),-40,40);e.vz=clamp((num(z)-e.tz0)/(now-e.lt),-40,40);}e.lt=now;e.tx0=num(x);e.tz0=num(z);
+  if(Math.hypot(num(x)-e.x,num(z)-e.z)>30){e.x=num(x);e.z=num(z);}
   e.tx=num(x);e.tz=num(z);e.th=num(hd);e.hp=num(hp);e.max=num(mx)||1;e.captured=!!cap;
   if(sink>0&&e.sink===0)e.sink=.01;
  }
@@ -158,7 +160,8 @@ function updatePuppets(dt){
    if(Math.random()<dt*14)splash(e.x+rand(-5,5),.3,e.z+rand(-5,5),.5);
    continue;
   }
-  const k=Math.min(1,dt*6);e.x+=(e.tx-e.x)*k;e.z+=(e.tz-e.z)*k;e.heading+=angDiff(e.th,e.heading)*k;
+  e.tx+=(e.vx||0)*dt;e.tz+=(e.vz||0)*dt;
+  const k=Math.min(1,dt*8);e.x+=(e.tx-e.x)*k;e.z+=(e.tz-e.z)*k;e.heading+=angDiff(e.th,e.heading)*k;
   floatShip(e.g,e.x,e.z,e.heading,6,2.4,0,0,time);
  }
 }
@@ -178,11 +181,10 @@ function pvpHit(b,p){
  if(PVP.dead>0||PVP.inv>0||PVP.over)return;
  state.hull-=PVP_DMG;PVP.lastBy=b.from||0;shake=1;sfx.hit(1);debris(p,20,'#8a5530');explode(p,.5);hurtA=Math.max(hurtA,.3);
  const l=player.worldToLocal(p.clone());addHole(player,holes,l.x,l.y,clamp(l.z,-5,4.5));
- netSend({t:'hit',to:b.from});
  if(state.hull<=0){state.hull=0;pvpSunk();}
 }
 function pvpSunk(){
- PVP.dead=5;player.visible=false;state.speed=0;state.sail=0;
+ PVP.dead=5;state.hull=0;player.visible=false;state.speed=0;state.sail=0;
  for(let i=0;i<5;i++)explode(new V(state.x+rand(-4,4),3,state.z+rand(-6,6)),1.3);debris(new V(state.x,3,state.z),50,'#4a3020');
  const by=PVP.lastBy,who=PVP.names[by]||'a rival';
  netSend({t:'kill',by});if(by&&PVP.score[by]!==undefined)PVP.score[by]++;renderBoard();checkPvpEnd();
@@ -190,6 +192,7 @@ function pvpSunk(){
  pc.mode==='helm'||toDeck(0,-4.2);
 }
 function updatePvp(dt){
+ if(enemies.length){while(enemies.length)removeEnemy(enemies[0]);}waveActive=false;
  if(PVP.inv>0)PVP.inv-=dt;
  if(PVP.dead>0){PVP.dead-=dt;state.speed=0;if(PVP.dead<=0&&!PVP.over){holes.forEach(h=>h.parent.remove(h));holes.length=0;pvpSpawn();}}
  PVP.sendT-=dt;
@@ -229,7 +232,7 @@ function partyNet(m){
  }
  if(PARTY.pvp){
   if(m.t==='kill'){const by=m.by;if(by&&PVP.score[by]!==undefined)PVP.score[by]++;const v=PVP.names[m.id]||'A captain',k=PVP.names[by]||'a rival';if(by!==NET.id&&m.id!==NET.id)toast(k+' sank '+v);if(by===NET.id){banner('You sank '+v,'');sfx.coin();}renderBoard();checkPvpEnd();return true;}
-  if(m.t==='hit'){if(m.to===NET.id){sfx.coin&&0;feelHitMsg();}return true;}
+  if(m.t==='hit'){if(m.to===NET.id&&m.k==='d'&&PARTY.pvp&&NET.peers.has(m.id)){const q=NET.peers.get(m.id),ship=new V(state.x,2.2,state.z),at=new V(num(m.x),num(m.y),num(m.z));pvpHit({from:m.id},at.distanceTo(ship)<14?at:ship);}return true;}
   if(m.t==='man'){for(const k in MANNED)if(MANNED[k]===m.id)delete MANNED[k];return true;}
  }
  return false;
@@ -238,7 +241,7 @@ function feelHitMsg(){const c=document.getElementById('cross');if(c){c.style.bor
 /* a friend's broadside: exact balls where the sender has them */
 function partyPeerBalls(p,m){
  if(!(PARTY.pvp&&Array.isArray(m.b)))return false;
- for(const b of m.b.slice(0,6)){if(!Array.isArray(b)||b.length<6)continue;const nb=_origBall(new V(num(b[0]),num(b[1]),num(b[2])),new V(num(b[3]),num(b[4]),num(b[5])),'peer',PVP_DMG,false,'round');nb.from=p.id;
+ for(const b of m.b.slice(0,6)){if(!Array.isArray(b)||b.length<6)continue;const nb=_origBall(new V(num(b[0]),num(b[1]),num(b[2])),new V(num(b[3]),num(b[4]),num(b[5])),'peer',0,false,'round');nb.from=p.id; /* for show: the shooter's game decides what it hit */
   _origMuzzle(nb.o.position.clone(),nb.v.clone().setY(0).normalize(),1);}
  sfx.cannon(clamp(40/Math.max(Math.hypot(p.x-state.x,p.z-state.z),1),.1,.9));
  return true;

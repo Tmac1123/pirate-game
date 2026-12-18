@@ -46,7 +46,12 @@ function netHandle(m){
  if(m.t==='welcome'){NET.id=m.id;NET.room=m.room;NET.mode=m.mode||'crew';NET.host=m.host;for(const p of m.peers)if(p.id!==m.id)addPeer(p);netStatus('In party '+m.room+' ('+(NET.peers.size+1)+' of '+m.max+')');LOBBY.code=m.room;enterLobby(true);}
  else if(m.t==='joined'){addPeer(m);toast(m.name+' joined the party');netStatus('In party '+NET.room+' ('+(NET.peers.size+1)+')');renderLobby();}
  else if(m.t==='left'){const p=NET.peers.get(m.id);if(p){toast(p.name+' left the party');removePeer(p);NET.peers.delete(m.id);}netStatus('In party '+NET.room+' ('+(NET.peers.size+1)+')');renderLobby();}
- else if(m.t==='s'){const p=NET.peers.get(m.id);if(p&&isFinite(m.x)&&isFinite(m.z)&&isFinite(m.h)){p.tx=m.x;p.tz=m.z;p.th=m.h;p.sp=isFinite(m.sp)?m.sp:0;p.dead=!!m.d;const tr=m.tier|0;if(p.tier!==tr&&TIERS[tr]){p.tier=tr;rebuildPeer(p);}if(!p.seen){p.seen=1;p.x=m.x;p.z=m.z;p.h=m.h;}}}
+ else if(m.t==='s'){const p=NET.peers.get(m.id);if(p&&isFinite(m.x)&&isFinite(m.z)&&isFinite(m.h)){
+  const wasDead=p.dead;p.tx=m.x;p.tz=m.z;p.th=m.h;p.sp=isFinite(m.sp)?clamp(m.sp,-5,40):0;p.dead=!!m.d;p.inv=!!m.v;
+  if(p.dead&&!wasDead){p.sinkT=0;if(p.seen)peerSinkFx(p);}
+  const tr=m.tier|0;if(p.tier!==tr&&TIERS[tr]){p.tier=tr;rebuildPeer(p);}
+  /* first sight, a respawn or a big jump: put the ship there instead of sliding it across the sea */
+  if(!p.seen||(wasDead&&!p.dead)||Math.hypot(m.x-p.x,m.z-p.z)>40){p.seen=1;p.x=m.x;p.z=m.z;p.h=m.h;}}}
  else if(m.t==='look'){const p=NET.peers.get(m.id);if(p){p.look=m.look;rebuildPeer(p);}}
  else if(m.t==='fire'){const p=NET.peers.get(m.id);if(p&&p.seen&&!PARTY.coop){if(!partyPeerBalls(p,m)&&m.side!=='g')peerFire(p,m.side,m.n);}}
  else if(m.t==='error'){
@@ -76,6 +81,7 @@ function rebuildPeer(p){
  const f=flag(p.look?p.look.fl:'#1c1c20',2.4,.9);f.position.set(0,11.6,.8);p.g.add(f);
  p.g.add(nameTag(p.name));p.g.scale.setScalar(TIERS[p.tier||0].scale);
 }
+function peerSinkFx(p){for(let i=0;i<4;i++)_origExplode(new V(p.x+rand(-4,4),3,p.z+rand(-6,6)),1.3);debris(new V(p.x,3,p.z),40,'#4a3020');sfx.hit(clamp(40/Math.max(Math.hypot(p.x-state.x,p.z-state.z),1),.1,.9));}
 function removePeer(p){scene.remove(p.g);p.g.traverse(o=>{if(o.geometry)o.geometry.dispose();});}
 function peerFire(p,side,n){
  const s=side==='q'?1:-1,f=[Math.sin(p.h),Math.cos(p.h)],l=[Math.cos(p.h),-Math.sin(p.h)],sc=TIERS[p.tier||0].scale,d=Math.hypot(p.x-state.x,p.z-state.z);
@@ -91,13 +97,17 @@ function updateNet(dt){
  NET.sendT-=dt;
  if(typeof updateParty==='function')updateParty(dt);
  if(LOBBY.on){for(const p of NET.peers.values())p.g.visible=false;return;}
- if(NET.sendT<=0&&mode==='play'&&!(PARTY.coop)){NET.sendT=.1;netSend({t:'s',d:(typeof PVP!=='undefined'&&PVP.dead>0)?1:0,x:+state.x.toFixed(2),z:+state.z.toFixed(2),h:+state.heading.toFixed(3),sp:+state.speed.toFixed(2),tier:state.tier});}
+ if(NET.sendT<=0&&(mode==='play'||mpSim())&&!(PARTY.coop)){NET.sendT=PARTY.pvp?.07:.1;netSend({t:'s',d:(typeof PVP!=='undefined'&&PVP.dead>0)?1:0,v:(PARTY.pvp&&PVP.inv>0)?1:0,x:+state.x.toFixed(2),z:+state.z.toFixed(2),h:+state.heading.toFixed(3),sp:+state.speed.toFixed(2),tier:state.tier});}
  for(const p of NET.peers.values()){
   if(!p.seen)continue;
-  p.g.visible=!PARTY.coop&&!p.dead;
-  /* dead-reckon between updates, then ease toward where the captain says the ship is */
-  p.x+=Math.sin(p.h)*p.sp*dt;p.z+=Math.cos(p.h)*p.sp*dt;
-  const k=Math.min(1,dt*6);p.x+=(p.tx-p.x)*k;p.z+=(p.tz-p.z)*k;p.h+=angDiff(p.th,p.h)*k;
+  /* a sunk captain's ship goes down where it was; a freshly spawned one blinks while it cannot be hurt */
+  if(p.dead){p.sinkT=(p.sinkT||0)+dt;p.g.visible=!PARTY.coop&&p.sinkT<4.5;
+   if(p.g.visible){floatShip(p.g,p.x,p.z,p.h,6,2.4,Math.min(p.sinkT*.14,.7),-p.sinkT*p.sinkT*.3,time);p.g.rotation.x-=Math.min(p.sinkT*.07,.4);if(Math.random()<dt*12)splash(p.x+rand(-5,5),.3,p.z+rand(-5,5),.5);}
+   continue;}
+  p.g.visible=!PARTY.coop&&!(p.inv&&Math.floor(time*8)%2);
+  /* the target keeps sailing between updates (dead reckoning), and the drawn ship eases onto it: smooth, and close to where the captain really is */
+  p.tx+=Math.sin(p.th)*p.sp*dt;p.tz+=Math.cos(p.th)*p.sp*dt;
+  const k=Math.min(1,dt*8);p.x+=(p.tx-p.x)*k;p.z+=(p.tz-p.z)*k;p.h+=angDiff(p.th,p.h)*k;
   floatShip(p.g,p.x,p.z,p.h,6,2.4,0,0,time);
  }
 }

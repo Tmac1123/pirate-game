@@ -138,10 +138,20 @@ function updateShots(dt){
       feelHit(p.clone(),String(Math.round(b.dmg*10)),e.hp<=b.dmg?'kill':'');damageEnemy(e,b.dmg);
      }
     }
+    /* free-for-all: you hit what you see. The shot is checked against the other captain's ship as it is drawn on your screen */
+    if(!gone&&PARTY.on&&PARTY.pvp&&!PVP.over)for(const q of NET.peers.values()){
+     if(gone||!q.seen||q.dead||q.inv)continue;
+     q.g.updateMatrixWorld();const l=q.g.worldToLocal(p.clone());
+     if(Math.abs(l.x)<3.6&&l.z>-7&&l.z<7.8&&l.y>-1&&l.y<5.5){
+      gone=true;debris(p,20,'#4a3020');explode(p.clone(),.8);sfx.hit(.9);feelHit(p.clone(),String(PVP_DMG),'');
+      netSend({t:'hit',to:q.id,k:'d',x:+p.x.toFixed(1),y:+p.y.toFixed(1),z:+p.z.toFixed(1)});
+     }
+    }
     if(!gone&&(krakenBallHit(p,b.dmg)||leviBallHit(p,b.dmg)||boss2BallHit(p,b.dmg)))gone=true;
     for(const br of barrels)if(!gone&&!br.dead&&p.distanceTo(br.o.position)<2.3){br.dead=25;br.o.visible=false;if(br.tut)TUTW.smashed++;debris(p,18,'#8a552a');explode(p.clone(),.5);splash(br.x,0,br.z,.7);const pay=(state.loot.barrels=(state.loot.barrels||0)+1)<=10?4:0;state.coins+=pay;sfx.coin();toast(pay?'Barrel smashed  +4 coins':'Barrel smashed. Empty');gone=true;}
    }else if(b.owner==='peer'){/* a friend's shot: for show, unless this is a duel */
-    if(PARTY.pvp&&b.dmg>0&&b.from){const l=player.worldToLocal(p.clone());if(Math.abs(l.x)<2.5&&l.z>-6.2&&l.z<6.8&&l.y>-.4&&l.y<3.6){gone=true;pvpHit(b,p.clone());}}
+    /* in a duel the shooter's game decides hits; here the ball just stops at the hull instead of flying through it */
+    if(PARTY.pvp&&player.visible){const l=player.worldToLocal(p.clone());if(Math.abs(l.x)<2.5&&l.z>-6.2&&l.z<6.8&&l.y>-.4&&l.y<3.6){gone=true;debris(p,8,'#8a5530');}}
    }else{
     const l=player.worldToLocal(p.clone());
     if(Math.abs(l.x)<2.5&&l.z>-6.2&&l.z<6.8&&l.y>-.4&&l.y<3.6){gone=true;hitShip(b,p.clone());}
@@ -168,6 +178,7 @@ const WAVE_PLAN=[[R],[R,R],[R,R,R],[U],[U,R],
  [W,U,R],[W,U,U],[W,W,R],[W,W,U],['leviathan']];
 const composition=n=>PARTY.coop?PLAN_COOP[Math.min(n,COOP_FINAL)-1]:(state.sea===2?PLAN_TIDE:state.sea?PLAN_ASHEN:WAVE_PLAN)[Math.min(n,finalWave())-1];
 function startWave(){
+ if(PARTY.on&&PARTY.pvp)return toast('No waves in a free-for-all. Sink the other captains');
  if(PARTY.on&&PARTY.role==='crew'){netSend({t:'hf',k:'g'});return;}
  if(inFight())return;
  if(state.won)return toast('The sea is yours, captain. Start a new game to fight again');
@@ -710,6 +721,7 @@ function drawMap(){
  if(levi.active)dot(levi.x,levi.z,'#3fe0b8',17,true);
  if(kraken.active){dot(kraken.x,kraken.z,'#d0407a',15,true);for(const a of kraken.arms)if(a.hp>0)dot(a.x,a.z,'#d0407a',6);}
  enemies.forEach(e=>{if(alive(e))dot(e.x,e.z,e.t.ghost?'#4fffb8':'#ff5f4d',e.t.ghost?14:10,true);});
+ if(PARTY.on&&PARTY.pvp)for(const q of NET.peers.values())if(q.seen&&!q.dead)dot(q.x,q.z,'#ff3b6b',12,true);
  if(!aboard())dot(state.x,state.z,'#ffffff',9,true);
  mini.translate(c,c);mini.rotate(-angDiff(aboard()&&pc.mode==='helm'?state.heading:pc.face,h));
  mini.fillStyle=aboard()?'#fff':'#ff8a70';mini.beginPath();mini.moveTo(0,-15);mini.lineTo(10,12);mini.lineTo(0,6);mini.lineTo(-10,12);mini.fill();
@@ -771,8 +783,8 @@ function updateHud(dt){
  set('musketText',state.musket+' musket shots');
  set('ammoType',AMMO[state.ammo].name);
  const left=enemies.filter(e=>alive(e)&&!e.quest),lesson=TUTW.on?TUTW.lesson():LOBBY.on?LOBBY.lesson():null,job=questLine();
- set('goalTitle',lesson?lesson[0]:B2.active?B2.name:levi.active?(state.sea?'The Elder Leviathan':'The Leviathan'):kraken.active?'The Kraken':waveActive?(HUNT.on?'The hunt':'Wave '+(state.wave+1)+' of '+finalWave()):state.won?'The sea is yours':'Calm seas');
- set('goalText',lesson?lesson[1]:B2.active?B2.hint():levi.active?leviHint():kraken.active?'Shoot its arms and head. Cut any arm that lands on deck.':waveActive?left.length+' enemy ship'+(left.length===1?'':'s')+' left. '+(left.length?'Turn your side to them.':''):
+ set('goalTitle',lesson?lesson[0]:(PARTY.on&&PARTY.pvp)?'Free-for-all':B2.active?B2.name:levi.active?(state.sea?'The Elder Leviathan':'The Leviathan'):kraken.active?'The Kraken':waveActive?(HUNT.on?'The hunt':'Wave '+(state.wave+1)+' of '+finalWave()):state.won?'The sea is yours':'Calm seas');
+ set('goalText',lesson?lesson[1]:(PARTY.on&&PARTY.pvp)?'First captain to sink '+PVP_TARGET+' ships wins. Turn your side to the other captains and fire.':B2.active?B2.hint():levi.active?leviHint():kraken.active?'Shoot its arms and head. Cut any arm that lands on deck.':waveActive?left.length+' enemy ship'+(left.length===1?'':'s')+' left. '+(left.length?'Turn your side to them.':''):
   state.won?'Sail, loot and explore as you please.':state.wave?'Loot islands and upgrade at Port Haven. Press G at the wheel for wave '+(state.wave+1)+' of '+finalWave()+'.':'Survive '+finalWave()+' waves. Press G at the wheel to start wave 1.');
  set('goalExtra',lesson?(TUTW.on?TUTW.extra():LOBBY.extra()):job?'Job: '+job:'');
  const boss=left.find(e=>e.t.ghost||e.t.boss),wd=!boss&&!bossUp()&&typeof wardenBar==='function'?wardenBar():null;$('boss').hidden=!boss&&!bossUp()&&!wd;
@@ -795,7 +807,7 @@ function frame(now){
    if(fastT>=10&&renderScale<1){renderScale=Math.min(1,renderScale+.08);fastT=0;resize();}}
  }
  const live=mode==='play'||mode==='title'||(mode==='how'&&back==='title')||(mode==='settings'&&setBack==='title')||(mode==='wardrobe'&&(wBack==='title'||(typeof wTailor!=='undefined'&&wTailor)))||(mode==='feedback'&&fbBack==='title');
- if(live)step(rdt*timeScale(rdt),rdt);
+ if(live||mpSim())step(rdt*timeScale(rdt),rdt);
  else if(ac)ambGain.gain.value=windGain.gain.value=lapGain.gain.value=0;
  updateFeedback(rdt);
  if(quality==='high'){
@@ -805,12 +817,14 @@ function frame(now){
   post.render();
  }else{renderer.setRenderTarget(null);renderer.render(scene,camera);}
 }
+/* in a party or the lobby the world never stops behind a menu: other captains are still out there */
+const mpSim=()=>(PARTY.on||LOBBY.on)&&mode!=='title'&&mode!=='over'&&mode!=='win';
 /* one tick: dt is game time (slowed by focus), real is wall time for the camera and HUD */
 function step(dt,real){
  time+=dt;envU.uTime.value=time;if(!(PARTY.on&&PARTY.role==='crew'))wind.a=.6+Math.sin(time*.025)*.9;
  updateEnvironment(dt,bossUp()||enemies.some(e=>alive(e)&&e.t.ghost)?1:0);
  if(PARTY.on&&PARTY.role==='crew')crewShip(dt);else updateShip(dt);
- if(mode==='play'){updateBoarding(dt);updateFoot(dt);if(PARTY.on&&PARTY.role==='crew')updatePuppets(dt);else updateEnemies(dt);if(mode==='play'){updateKraken(dt);updateLevi(dt);updateBoss2(dt);updateCrew(dt);updateLook(dt);updateNet(dt);netSolid();updateQuests();updateTutorial(real);updateLobby(dt);if(window.updateRealism)updateRealism(dt);if(window.LIFE)LIFE.update(dt);if(window.EMBER)EMBER.update(dt);if(window.PEG)PEG.update(dt);if(window.TIDE)TIDE.update(dt);updateEgg(dt);}}
+ if(mode==='play'||mpSim()){updateBoarding(dt);updateFoot(dt);if(PARTY.on&&PARTY.role==='crew')updatePuppets(dt);else updateEnemies(dt);if(mode==='play'||mpSim()){updateKraken(dt);updateLevi(dt);updateBoss2(dt);updateCrew(dt);updateLook(dt);updateNet(dt);netSolid();updateQuests();updateTutorial(real);updateLobby(dt);if(window.updateRealism)updateRealism(dt);if(window.LIFE)LIFE.update(dt);if(window.EMBER)EMBER.update(dt);if(window.PEG)PEG.update(dt);if(window.TIDE)TIDE.update(dt);updateEgg(dt);}}
  updateShots(dt);updateWorld(dt);updateVillage(dt);updateCamera(real);if(CINE.on)CINE_update(real);updateAlarm(dt,real);
  drawArc('q');drawArc('e');updateHud(real);
  updateMusic(waveActive||bossUp());
